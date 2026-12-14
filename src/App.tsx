@@ -127,6 +127,13 @@ export default function App() {
   // Audio refs & Web Audio graph
   const localAudioRef = useRef<HTMLAudioElement | null>(null);
   const radioAudioRef = useRef<HTMLAudioElement | null>(null);
+  // Stream de fundo silencioso (ver /api/stream-fundo no servidor): pedido do Gilson —
+  // um "artefato" sempre ativo, com a mesma assinatura de transporte de um stream ao vivo
+  // de verdade (sem Content-Length, cabeçalho Icy, nunca termina sozinho), tocando junto
+  // com a Pasta, pra ver se isso ajuda o navegador/SO a tratar a sessão de áudio como um
+  // stream contínuo em segundo plano (igual já acontece com a Rádio) — experimento do
+  // próprio Gilson, não substitui a faixa de verdade (que continua pelo Blob, v17).
+  const stemAudioRef = useRef<HTMLAudioElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const filesInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -351,6 +358,14 @@ export default function App() {
                 });
               });
           }
+          if (activeTabRef.current === 'folders') {
+            const fundo = stemAudioRef.current;
+            if (fundo) {
+              if (!fundo.src) fundo.src = '/api/stream-fundo';
+              fundo.volume = 0.01;
+              if (fundo.paused) void fundo.play().catch(() => {});
+            }
+          }
         }
       });
       audioCtxRef.current = novoCtx;
@@ -464,6 +479,21 @@ export default function App() {
     };
   }, [activeTab, isPlaying, isBuffering]);
 
+  const iniciarStreamFundo = useCallback(() => {
+    const el = stemAudioRef.current;
+    if (!el) return;
+    if (!el.src) el.src = '/api/stream-fundo';
+    // Baixo mas não mudo/zero de propósito: o conteúdo já é silêncio de verdade (PCM
+    // zerado), mas deixar o elemento "mudo" ou com volume 0 pode fazer o navegador não
+    // contar isso como áudio audível de verdade pra fins de sessão em segundo plano.
+    el.volume = 0.01;
+    if (el.paused) void el.play().catch(() => {});
+  }, []);
+
+  const pararStreamFundo = useCallback(() => {
+    stemAudioRef.current?.pause();
+  }, []);
+
   // Play / Pause core handlers
   const stopAllAudio = useCallback(() => {
     wantsPlayingRef.current = false;
@@ -475,9 +505,10 @@ export default function App() {
       radioAudioRef.current.removeAttribute('src');
       radioAudioRef.current.load();
     }
+    pararStreamFundo();
     setIsPlaying(false);
     setIsBuffering(false);
-  }, []);
+  }, [pararStreamFundo]);
 
   const playRadioStation = useCallback(
     async (station: RadioStation) => {
@@ -487,6 +518,7 @@ export default function App() {
       if (localAudioRef.current) {
         localAudioRef.current.pause();
       }
+      pararStreamFundo();
 
       ensureAudioGraph('radio');
       setActiveTab('radio');
@@ -518,7 +550,7 @@ export default function App() {
         );
       }
     },
-    [ensureAudioGraph, volume]
+    [ensureAudioGraph, pararStreamFundo, volume]
   );
 
   const playLocalTrack = useCallback(
@@ -548,6 +580,7 @@ export default function App() {
         await localEl.play();
         wantsPlayingRef.current = true;
         setIsPlaying(true);
+        iniciarStreamFundo();
       } catch {
         wantsPlayingRef.current = false;
         setIsPlaying(false);
@@ -555,7 +588,7 @@ export default function App() {
         setIsBuffering(false);
       }
     },
-    [ensureAudioGraph, obterUrlReproduzivel, speedIndex, volume]
+    [ensureAudioGraph, iniciarStreamFundo, obterUrlReproduzivel, speedIndex, volume]
   );
 
   const handleTogglePlayPause = useCallback(async () => {
@@ -580,6 +613,7 @@ export default function App() {
       if (isPlaying) {
         wantsPlayingRef.current = false;
         localEl.pause();
+        pararStreamFundo();
         setIsPlaying(false);
       } else {
         try {
@@ -592,6 +626,7 @@ export default function App() {
           await localEl.play();
           wantsPlayingRef.current = true;
           setIsPlaying(true);
+          iniciarStreamFundo();
         } catch {
           wantsPlayingRef.current = false;
           setIsPlaying(false);
@@ -605,8 +640,10 @@ export default function App() {
     currentStation,
     currentTrack,
     ensureAudioGraph,
+    iniciarStreamFundo,
     isPlaying,
     obterUrlReproduzivel,
+    pararStreamFundo,
     playRadioStation,
     speedIndex,
   ]);
@@ -810,6 +847,9 @@ export default function App() {
             logDiagnostico('retomada_falhou', { aba: activeTab, erro: String(err) });
           });
       }
+      if (activeTab === 'folders') {
+        iniciarStreamFundo();
+      }
     };
     document.addEventListener('visibilitychange', retomarAudio);
     window.addEventListener('focus', retomarAudio);
@@ -819,7 +859,7 @@ export default function App() {
       window.removeEventListener('focus', retomarAudio);
       window.removeEventListener('pageshow', retomarAudio);
     };
-  }, [activeTab]);
+  }, [activeTab, iniciarStreamFundo]);
 
   // Switching tabs pauses the inactive mode cleanly
   const handleSwitchTab = (nextTab: PlayerTab) => {
@@ -1075,6 +1115,17 @@ export default function App() {
           );
           logDiagnostico('radio_error');
         }}
+        preload="none"
+      />
+
+      {/* Stream de fundo silencioso — ver comentário no stemAudioRef. Não passa pelo
+          equalizador (não precisa, é silêncio), só existe pra manter a característica de
+          "stream ao vivo contínuo" ativa enquanto a Pasta toca. */}
+      <audio
+        ref={stemAudioRef}
+        playsInline
+        onPause={() => logDiagnostico('fundo_pause', { querTocar: wantsPlayingRef.current })}
+        onError={() => logDiagnostico('fundo_error')}
         preload="none"
       />
 
@@ -1679,7 +1730,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v17
+        © {new Date().getFullYear()} Rádio LUNA · v18
       </footer>
     </div>
   );
