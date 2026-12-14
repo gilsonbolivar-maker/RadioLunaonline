@@ -89,14 +89,14 @@ export const RADIO_STATIONS: RadioStation[] = [
   {
     id: 'radio-luna-principal',
     name: 'Rádio LUNA',
-    frequency: '98.5 FM',
+    frequency: 'Ao vivo',
     country: 'Brasil',
     style: 'lofi',
     bitrate: '128Kbit',
     codec: 'MP3',
     sampleRate: '44100Hz',
-    streamUrl: 'https://streams.fluxfm.de/Chillhop/mp3-128/streams.fluxfm.de/',
-    description: 'Transmissão oficial Rádio LUNA · Chillhop, lo-fi e grooves 24h',
+    streamUrl: '/listen/luna/radio.mp3',
+    description: 'Transmissão oficial Rádio LUNA · músicas diversas, 24 horas por dia',
   },
   {
     id: 'radioparadise-main',

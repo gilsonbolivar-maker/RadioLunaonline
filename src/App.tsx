@@ -359,7 +359,12 @@ export default function App() {
       setElapsedSeconds(0);
       setIsPlaying(true);
 
-      const proxiedUrl = `/api/radio-stream?url=${encodeURIComponent(station.streamUrl)}`;
+      // Estações com URL relativa (própria origem, ex.: nosso stream da Rádio LUNA
+      // repassado pelo servidor local) tocam direto, sem passar pelo proxy genérico
+      // de streams externos (que bloqueia endereços internos por segurança).
+      const proxiedUrl = station.streamUrl.startsWith('/')
+        ? station.streamUrl
+        : `/api/radio-stream?url=${encodeURIComponent(station.streamUrl)}`;
 
       try {
         radioEl.src = proxiedUrl;
