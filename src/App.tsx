@@ -49,6 +49,20 @@ const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const SPEED_OPTIONS = [1, 1.1, 1.25] as const;
 const MAX_BLOBS_EM_CACHE = 6;
 
+// O iPadOS também pode se identificar como Mac no modo desktop.
+const isIPad = /iPad/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function prepararAudioNativo() {
+  // O Safari pode suspender o AudioContext quando a janela perde o foco.
+  try {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
+  } catch {
+    // A reprodução HTML continua disponível sem a Audio Session API.
+  }
+}
+
 // Diagnóstico temporário (investigação: Pasta para em segundo plano no iPad, Rádio não).
 // Manda cada evento relevante do áudio pro servidor, que grava em /opt/luna-player/debug.log,
 // pra dar pra ver o que realmente aconteceu depois (não dá pra abrir o console do Safari
@@ -75,6 +89,7 @@ function logDiagnostico(evento: string, dados: Record<string, unknown> = {}) {
 export default function App() {
   // Primary mode & skin
   const [activeTab, setActiveTab] = useState<PlayerTab>('folders');
+  const pastasNativas = isIPad && activeTab === 'folders';
   const [skin, setSkin] = useState<ChassisSkin>(() => {
     const saved = localStorage.getItem(STORAGE_SKIN);
     return saved === 'gold' || saved === 'charcoal' || saved === 'silver' ? saved : 'charcoal';
@@ -328,6 +343,7 @@ export default function App() {
 
   // Initialize shared Web Audio Graph (5-band EQ + Bass + Virtualizer + Analyser) for both local & radio audio
   const ensureAudioGraph = useCallback((target: 'local' | 'radio' = 'local') => {
+    if (isIPad && target === 'local') return prepararAudioNativo();
     if (!audioCtxRef.current) {
       const Ctx =
         window.AudioContext ||
@@ -344,6 +360,7 @@ export default function App() {
           querTocar: wantsPlayingRef.current,
           aba: activeTabRef.current,
         });
+        if (isIPad && activeTabRef.current === 'folders') return;
         if (novoCtx.state === 'running' && wantsPlayingRef.current) {
           const el = activeTabRef.current === 'folders' ? localAudioRef.current : radioAudioRef.current;
           if (el) {
@@ -480,6 +497,7 @@ export default function App() {
   }, [activeTab, isPlaying, isBuffering]);
 
   const iniciarStreamFundo = useCallback(() => {
+    if (isIPad) return;
     const el = stemAudioRef.current;
     if (!el) return;
     if (!el.src) el.src = '/api/stream-fundo';
@@ -570,7 +588,7 @@ export default function App() {
 
       try {
         setIsBuffering(true);
-        const url = await obterUrlReproduzivel(track);
+        const url = isIPad ? new URL(track.fileUrl, document.baseURI).href : await obterUrlReproduzivel(track);
         if (localEl.src !== url) {
           localEl.src = url;
           setElapsedSeconds(0);
@@ -618,7 +636,7 @@ export default function App() {
       } else {
         try {
           setIsBuffering(true);
-          const url = await obterUrlReproduzivel(currentTrack);
+          const url = isIPad ? new URL(currentTrack.fileUrl, document.baseURI).href : await obterUrlReproduzivel(currentTrack);
           if (!localEl.src || localEl.src !== url) {
             localEl.src = url;
           }
@@ -827,7 +845,7 @@ export default function App() {
       // rodando (vira um no-op). Não confiamos em `ctx.state` pra decidir se chamamos,
       // porque no iOS o estado "interrupted"/suspenso por chamada/Siri/bloqueio de tela
       // nem sempre fica refletido de forma confiável antes de tentarmos.
-      if (ctx) void ctx.resume();
+      if (ctx && !pastasNativas) void ctx.resume();
 
       // Idem pro <audio>: chamamos play() incondicionalmente, sem checar `el.paused`
       // antes — no iOS o elemento pode continuar reportando paused=false mesmo com o
@@ -859,7 +877,7 @@ export default function App() {
       window.removeEventListener('focus', retomarAudio);
       window.removeEventListener('pageshow', retomarAudio);
     };
-  }, [activeTab, iniciarStreamFundo]);
+  }, [activeTab, pastasNativas, iniciarStreamFundo]);
 
   // Switching tabs pauses the inactive mode cleanly
   const handleSwitchTab = (nextTab: PlayerTab) => {
@@ -1476,6 +1494,7 @@ export default function App() {
               {/* Seek Bar & Status Toggles */}
               <div className="rounded-xl bg-[#0e061b] px-3.5 py-2.5 border border-purple-400/20">
                 <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+                  {pastasNativas ? <span>Áudio nativo do iPad</span> : (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -1507,6 +1526,7 @@ export default function App() {
                       VIRT
                     </button>
                   </div>
+                  )}
 
                   {activeTab === 'folders' ? (
                     <button
@@ -1604,11 +1624,12 @@ export default function App() {
 
                 <button
                   type="button"
+                  disabled={pastasNativas}
                   onClick={() => setShowEqPanel((v) => !v)}
                   aria-label="Abrir Equalizador"
-                  title="Equalizador de 5 bandas"
+                  title={pastasNativas ? 'Indisponível no áudio nativo do iPad' : 'Equalizador de 5 bandas'}
                   className={`flex min-h-[44px] items-center justify-center rounded-xl font-display text-sm font-bold tracking-wider transition-transform cursor-pointer ${hardwareBtnClass} ${
-                    showEqPanel ? 'ring-2 ring-amber-300' : ''
+                    pastasNativas ? 'opacity-40' : showEqPanel ? 'ring-2 ring-amber-300' : ''
                   }`}
                 >
                   EQ
@@ -1700,7 +1721,7 @@ export default function App() {
             />
 
             {/* Collapsible 5-Band Equalizer */}
-            {showEqPanel && (
+            {!pastasNativas && showEqPanel && (
               <EqualizerPanel
                 bands={eqBands}
                 activePresetId={activeEqPresetId}
@@ -1730,7 +1751,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v18
+        © {new Date().getFullYear()} Rádio LUNA · v19
       </footer>
     </div>
   );
