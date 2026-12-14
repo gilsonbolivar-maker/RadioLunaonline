@@ -113,6 +113,11 @@ export default function App() {
   const virtFilterRef = useRef<BiquadFilterNode | null>(null);
   const mediaSourceConnectedRef = useRef<boolean>(false);
   const radioSourceConnectedRef = useRef<boolean>(false);
+  // Intenção real do ouvinte (diferente do estado `isPlaying`, que é só pra tela).
+  // Só muda por ação explícita do ouvinte (tocar/pausar/parar) — nunca pelo evento
+  // "pause" do navegador, que também dispara quando o sistema pausa sozinho em
+  // segundo plano. É essa intenção que decide se tentamos retomar ao voltar.
+  const wantsPlayingRef = useRef<boolean>(false);
   const radioTimerRef = useRef<number | null>(null);
 
   // Combined stations & tracks
@@ -368,6 +373,7 @@ export default function App() {
 
   // Play / Pause core handlers
   const stopAllAudio = useCallback(() => {
+    wantsPlayingRef.current = false;
     if (localAudioRef.current) {
       localAudioRef.current.pause();
     }
@@ -408,8 +414,10 @@ export default function App() {
         radioEl.src = proxiedUrl;
         radioEl.volume = volume / 100;
         await radioEl.play();
+        wantsPlayingRef.current = true;
         setIsBuffering(false);
       } catch {
+        wantsPlayingRef.current = false;
         setIsBuffering(false);
         setIsPlaying(false);
         setRadioStreamError(
@@ -445,8 +453,10 @@ export default function App() {
 
       try {
         await localEl.play();
+        wantsPlayingRef.current = true;
         setIsPlaying(true);
       } catch {
+        wantsPlayingRef.current = false;
         setIsPlaying(false);
       }
     },
@@ -459,6 +469,7 @@ export default function App() {
       if (!radioEl || !currentStation) return;
 
       if (isPlaying) {
+        wantsPlayingRef.current = false;
         radioEl.pause();
         setIsPlaying(false);
         setIsBuffering(false);
@@ -472,6 +483,7 @@ export default function App() {
       ensureAudioGraph('local');
 
       if (isPlaying) {
+        wantsPlayingRef.current = false;
         localEl.pause();
         setIsPlaying(false);
       } else {
@@ -481,8 +493,10 @@ export default function App() {
         localEl.playbackRate = SPEED_OPTIONS[speedIndex];
         try {
           await localEl.play();
+          wantsPlayingRef.current = true;
           setIsPlaying(true);
         } catch {
+          wantsPlayingRef.current = false;
           setIsPlaying(false);
         }
       }
@@ -579,11 +593,13 @@ export default function App() {
 
     const idx = list.findIndex((t) => t.id === currentTrackId);
     if (idx === -1 || list.length === 0) {
+      wantsPlayingRef.current = false;
       setIsPlaying(false);
       return;
     }
 
     if (!shuffleEnabled && repeatMode === 'off' && idx === list.length - 1) {
+      wantsPlayingRef.current = false;
       setIsPlaying(false);
       return;
     }
@@ -652,13 +668,44 @@ export default function App() {
     handlePrevious,
   ]);
 
-  // Retoma o AudioContext de verdade assim que o app volta a ficar visível/em foco —
-  // alguns navegadores (principalmente no celular) suspendem ele sozinhos em segundo plano.
+  // Retoma a reprodução de verdade assim que o app volta a ficar visível/em foco.
+  // Streams contínuos (rádio) raramente são pausados pelo sistema em segundo plano,
+  // mas uma faixa de arquivo finito (pastas) pode ser pausada de fato pelo próprio
+  // navegador/SO — nesse caso não basta destravar o AudioContext, é preciso mandar
+  // tocar de novo o elemento <audio> que o sistema pausou.
   useEffect(() => {
     const retomarAudio = () => {
       const ctx = audioCtxRef.current;
       if (ctx && ctx.state === 'suspended') {
         void ctx.resume();
+      }
+
+      // Usa a intenção real do ouvinte (wantsPlayingRef), não o `isPlaying` da tela —
+      // esse pode já estar "false" porque o próprio navegador disparou o evento
+      // "pause" ao suspender a faixa em segundo plano, o que não significa que o
+      // ouvinte quis pausar.
+      if (document.visibilityState !== 'visible' || !wantsPlayingRef.current) return;
+
+      if (activeTab === 'folders') {
+        const el = localAudioRef.current;
+        if (el && el.paused) {
+          el.play()
+            .then(() => setIsPlaying(true))
+            .catch(() => {
+              wantsPlayingRef.current = false;
+              setIsPlaying(false);
+            });
+        }
+      } else if (activeTab === 'radio') {
+        const el = radioAudioRef.current;
+        if (el && el.paused) {
+          el.play()
+            .then(() => setIsPlaying(true))
+            .catch(() => {
+              wantsPlayingRef.current = false;
+              setIsPlaying(false);
+            });
+        }
       }
     };
     document.addEventListener('visibilitychange', retomarAudio);
@@ -669,7 +716,7 @@ export default function App() {
       window.removeEventListener('focus', retomarAudio);
       window.removeEventListener('pageshow', retomarAudio);
     };
-  }, []);
+  }, [activeTab]);
 
   // Switching tabs pauses the inactive mode cleanly
   const handleSwitchTab = (nextTab: PlayerTab) => {
@@ -883,6 +930,7 @@ export default function App() {
         }}
         onWaiting={() => setIsBuffering(true)}
         onError={() => {
+          wantsPlayingRef.current = false;
           setIsBuffering(false);
           setIsPlaying(false);
           setRadioStreamError(
@@ -1493,7 +1541,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v9
+        © {new Date().getFullYear()} Rádio LUNA · v11
       </footer>
     </div>
   );
