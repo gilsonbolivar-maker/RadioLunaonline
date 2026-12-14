@@ -1749,7 +1749,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-sm text-purple-100/90">
-        © {new Date().getFullYear()} Rádio LUNA · <strong className="text-amber-300">v22</strong>
+        © {new Date().getFullYear()} Rádio LUNA · <strong className="text-amber-300">v23</strong>
       </footer>
     </div>
   );
