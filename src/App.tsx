@@ -1636,7 +1636,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v15
+        © {new Date().getFullYear()} Rádio LUNA · v16
       </footer>
     </div>
   );
