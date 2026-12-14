@@ -621,11 +621,31 @@ export default function App() {
       'nexttrack',
       activeTab === 'folders' || activeTab === 'radio' ? () => handleNext() : null
     );
+    // Avisa o Android/iOS a duração e posição real da faixa — ajuda o sistema a tratar
+    // isso como uma reprodução de mídia válida em segundo plano (músicas das pastas têm
+    // duração definida; a rádio ao vivo não, então não informamos posição pra ela).
+    if ('setPositionState' in navigator.mediaSession) {
+      if (activeTab === 'folders' && durationSeconds > 0) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: durationSeconds,
+            playbackRate: 1,
+            position: Math.min(elapsedSeconds, durationSeconds),
+          });
+        } catch {
+          // ignora se a posição estiver fora do intervalo no momento da troca de faixa
+        }
+      } else {
+        navigator.mediaSession.setPositionState(undefined);
+      }
+    }
   }, [
     activeTab,
     currentStation,
     currentTrack,
     isPlaying,
+    durationSeconds,
+    elapsedSeconds,
     handleTogglePlayPause,
     handleStop,
     handleNext,
@@ -825,6 +845,8 @@ export default function App() {
       {/* Hidden Audio Elements */}
       <audio
         ref={localAudioRef}
+        crossOrigin="anonymous"
+        playsInline
         onTimeUpdate={(e) => {
           const el = e.currentTarget;
           setElapsedSeconds(el.currentTime || 0);
@@ -841,6 +863,11 @@ export default function App() {
             );
           }
         }}
+        onPlaying={() => setIsPlaying(true)}
+        onPause={() => {
+          if (activeTab === 'folders') setIsPlaying(false);
+        }}
+        onWaiting={() => setIsBuffering(true)}
         onEnded={handleTrackEnded}
         preload="metadata"
       />
@@ -1466,7 +1493,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v8
+        © {new Date().getFullYear()} Rádio LUNA · v9
       </footer>
     </div>
   );
