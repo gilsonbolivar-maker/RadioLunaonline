@@ -47,6 +47,7 @@ const STORAGE_SKIN = 'k7_radio_skin_v1';
 
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const SPEED_OPTIONS = [1, 1.1, 1.25] as const;
+const MAX_BLOBS_EM_CACHE = 6;
 
 // Diagnóstico temporário (investigação: Pasta para em segundo plano no iPad, Rádio não).
 // Manda cada evento relevante do áudio pro servidor, que grava em /opt/luna-player/debug.log,
@@ -136,6 +137,12 @@ export default function App() {
   const virtFilterRef = useRef<BiquadFilterNode | null>(null);
   const mediaSourceConnectedRef = useRef<boolean>(false);
   const radioSourceConnectedRef = useRef<boolean>(false);
+  // Cache de Blob URLs das faixas da Pasta já baixadas (chave: id da faixa). Tocar a
+  // partir de um Blob local (sem conexão de rede aberta) evita que o iOS mate o áudio em
+  // segundo plano — o navegador não depende mais de buscar bytes pela rede pra continuar
+  // tocando, só lê do que já está em memória. Capado em MAX_BLOBS_EM_CACHE pra não deixar
+  // o app segurando dezenas de músicas de ~8MB na memória numa sessão longa.
+  const localBlobCacheRef = useRef<Map<string, string>>(new Map());
   // Intenção real do ouvinte (diferente do estado `isPlaying`, que é só pra tela).
   // Só muda por ação explícita do ouvinte (tocar/pausar/parar) — nunca pelo evento
   // "pause" do navegador, que também dispara quando o sistema pausa sozinho em
@@ -145,6 +152,35 @@ export default function App() {
   // conseguirem ler o valor atual sem precisar recriar o contexto a cada troca de aba.
   const activeTabRef = useRef<PlayerTab>('folders');
   const radioTimerRef = useRef<number | null>(null);
+
+  // Baixa a faixa inteira e devolve um Blob URL local, em vez de tocar direto da rede.
+  // Faixas demo/já locais (blob:/data:) voltam direto, sem baixar de novo. Resultado fica
+  // em cache por id da faixa; acima de MAX_BLOBS_EM_CACHE, libera o mais antigo (que não
+  // seja o que está tocando agora) pra não acumular memória numa sessão longa.
+  const obterUrlReproduzivel = useCallback(async (track: LocalTrack): Promise<string> => {
+    if (track.fileUrl.startsWith('blob:') || track.fileUrl.startsWith('data:')) {
+      return track.fileUrl;
+    }
+    const cache = localBlobCacheRef.current;
+    const existente = cache.get(track.id);
+    if (existente) return existente;
+
+    const resposta = await fetch(track.fileUrl);
+    if (!resposta.ok) throw new Error(`Falha ao baixar a faixa (${resposta.status})`);
+    const blob = await resposta.blob();
+    const url = URL.createObjectURL(blob);
+
+    if (cache.size >= MAX_BLOBS_EM_CACHE) {
+      const idsAntigos = Array.from(cache.keys()).filter((id) => id !== currentTrackId);
+      const idMaisAntigo = idsAntigos[0];
+      if (idMaisAntigo) {
+        URL.revokeObjectURL(cache.get(idMaisAntigo)!);
+        cache.delete(idMaisAntigo);
+      }
+    }
+    cache.set(track.id, url);
+    return url;
+  }, [currentTrackId]);
 
   // Combined stations & tracks
   const allStations = RADIO_STATIONS;
@@ -499,25 +535,27 @@ export default function App() {
       setActiveTab('folders');
       setCurrentTrackId(track.id);
       setRadioStreamError(null);
-      setIsBuffering(false);
-
-      if (localEl.src !== track.fileUrl) {
-        localEl.src = track.fileUrl;
-        setElapsedSeconds(0);
-      }
-      localEl.volume = volume / 100;
-      localEl.playbackRate = SPEED_OPTIONS[speedIndex];
 
       try {
+        setIsBuffering(true);
+        const url = await obterUrlReproduzivel(track);
+        if (localEl.src !== url) {
+          localEl.src = url;
+          setElapsedSeconds(0);
+        }
+        localEl.volume = volume / 100;
+        localEl.playbackRate = SPEED_OPTIONS[speedIndex];
         await localEl.play();
         wantsPlayingRef.current = true;
         setIsPlaying(true);
       } catch {
         wantsPlayingRef.current = false;
         setIsPlaying(false);
+      } finally {
+        setIsBuffering(false);
       }
     },
-    [ensureAudioGraph, speedIndex, volume]
+    [ensureAudioGraph, obterUrlReproduzivel, speedIndex, volume]
   );
 
   const handleTogglePlayPause = useCallback(async () => {
@@ -544,17 +582,21 @@ export default function App() {
         localEl.pause();
         setIsPlaying(false);
       } else {
-        if (!localEl.src || localEl.src !== currentTrack.fileUrl) {
-          localEl.src = currentTrack.fileUrl;
-        }
-        localEl.playbackRate = SPEED_OPTIONS[speedIndex];
         try {
+          setIsBuffering(true);
+          const url = await obterUrlReproduzivel(currentTrack);
+          if (!localEl.src || localEl.src !== url) {
+            localEl.src = url;
+          }
+          localEl.playbackRate = SPEED_OPTIONS[speedIndex];
           await localEl.play();
           wantsPlayingRef.current = true;
           setIsPlaying(true);
         } catch {
           wantsPlayingRef.current = false;
           setIsPlaying(false);
+        } finally {
+          setIsBuffering(false);
         }
       }
     }
@@ -564,6 +606,7 @@ export default function App() {
     currentTrack,
     ensureAudioGraph,
     isPlaying,
+    obterUrlReproduzivel,
     playRadioStation,
     speedIndex,
   ]);
@@ -1636,7 +1679,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v16
+        © {new Date().getFullYear()} Rádio LUNA · v17
       </footer>
     </div>
   );
