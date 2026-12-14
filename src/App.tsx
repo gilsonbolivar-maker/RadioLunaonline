@@ -1715,8 +1715,6 @@ export default function App() {
             <StylesMenu
               selectedStyle={selectedStyle}
               onSelectStyle={handleSelectStyle}
-              autoSyncEq={autoSyncEq}
-              onToggleAutoSyncEq={() => setAutoSyncEq((v) => !v)}
               countsByStyle={countsByStyle}
             />
 
@@ -1751,7 +1749,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-sm text-purple-100/90">
-        © {new Date().getFullYear()} Rádio LUNA · <strong className="text-amber-300">v20</strong>
+        © {new Date().getFullYear()} Rádio LUNA · <strong className="text-amber-300">v21</strong>
       </footer>
     </div>
   );
