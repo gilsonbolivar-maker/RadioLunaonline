@@ -1012,28 +1012,8 @@ export default function App() {
                         Músicas nas Pastas
                       </h2>
                       <p className="text-xs text-purple-200/70">
-                        {filteredTracks.length} faixas · Selecione uma pasta do dispositivo ou arraste músicas aqui
+                        {filteredTracks.length} faixas disponíveis
                       </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenFolderPicker()}
-                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#f5b800] px-3.5 py-2 text-xs font-bold text-[#140724] transition-colors hover:bg-[#ffd000] cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <FolderOpen className="h-4 w-4" />
-                        <span>{isScanningFolder ? 'Lendo pasta...' : 'Selecionar Pasta'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => filesInputRef.current?.click()}
-                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-purple-400/25 bg-white/5 px-3 py-2 text-xs font-medium text-purple-100 transition-colors hover:bg-white/10 cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Upload className="h-4 w-4" />
-                        <span>Arquivos</span>
-                      </button>
                     </div>
                   </div>
 
@@ -1430,7 +1410,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v5
+        © {new Date().getFullYear()} Rádio LUNA · v6
       </footer>
     </div>
   );
