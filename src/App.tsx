@@ -118,6 +118,9 @@ export default function App() {
   // "pause" do navegador, que também dispara quando o sistema pausa sozinho em
   // segundo plano. É essa intenção que decide se tentamos retomar ao voltar.
   const wantsPlayingRef = useRef<boolean>(false);
+  // Espelha `activeTab` pra callbacks de longa duração (listener do AudioContext)
+  // conseguirem ler o valor atual sem precisar recriar o contexto a cada troca de aba.
+  const activeTabRef = useRef<PlayerTab>('folders');
   const radioTimerRef = useRef<number | null>(null);
 
   // Combined stations & tracks
@@ -194,6 +197,10 @@ export default function App() {
     localStorage.setItem(STORAGE_FAVORITE_RADIOS, JSON.stringify(favoriteStationIds));
   }, [favoriteStationIds]);
 
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
   // Carrega o acervo compartilhado da rádio (pastas no servidor) assim que o app abre,
   // pra ficar disponível pro ouvinte escolher, igual acontecia no player anterior.
   useEffect(() => {
@@ -260,7 +267,25 @@ export default function App() {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return;
-      audioCtxRef.current = new Ctx();
+      const novoCtx = new Ctx();
+      // No Safari/iOS, o AudioContext dispara "statechange" quando a sessão de áudio
+      // do sistema é interrompida/retomada (ligação, Siri, outro app de mídia) — é um
+      // sinal mais direto que visibilitychange pra esse caso específico. Quando ele
+      // volta a rodar e o ouvinte ainda quer tocar, manda o <audio> tocar de novo.
+      novoCtx.addEventListener('statechange', () => {
+        if (novoCtx.state === 'running' && wantsPlayingRef.current) {
+          const el = activeTabRef.current === 'folders' ? localAudioRef.current : radioAudioRef.current;
+          if (el) {
+            el.play()
+              .then(() => setIsPlaying(true))
+              .catch(() => {
+                wantsPlayingRef.current = false;
+                setIsPlaying(false);
+              });
+          }
+        }
+      });
+      audioCtxRef.current = novoCtx;
     }
 
     const ctx = audioCtxRef.current;
@@ -675,37 +700,28 @@ export default function App() {
   // tocar de novo o elemento <audio> que o sistema pausou.
   useEffect(() => {
     const retomarAudio = () => {
-      const ctx = audioCtxRef.current;
-      if (ctx && ctx.state === 'suspended') {
-        void ctx.resume();
-      }
-
-      // Usa a intenção real do ouvinte (wantsPlayingRef), não o `isPlaying` da tela —
-      // esse pode já estar "false" porque o próprio navegador disparou o evento
-      // "pause" ao suspender a faixa em segundo plano, o que não significa que o
-      // ouvinte quis pausar.
       if (document.visibilityState !== 'visible' || !wantsPlayingRef.current) return;
 
-      if (activeTab === 'folders') {
-        const el = localAudioRef.current;
-        if (el && el.paused) {
-          el.play()
-            .then(() => setIsPlaying(true))
-            .catch(() => {
-              wantsPlayingRef.current = false;
-              setIsPlaying(false);
-            });
-        }
-      } else if (activeTab === 'radio') {
-        const el = radioAudioRef.current;
-        if (el && el.paused) {
-          el.play()
-            .then(() => setIsPlaying(true))
-            .catch(() => {
-              wantsPlayingRef.current = false;
-              setIsPlaying(false);
-            });
-        }
+      const ctx = audioCtxRef.current;
+      // Chama resume() incondicionalmente — é seguro mesmo se o contexto já estiver
+      // rodando (vira um no-op). Não confiamos em `ctx.state` pra decidir se chamamos,
+      // porque no iOS o estado "interrupted"/suspenso por chamada/Siri/bloqueio de tela
+      // nem sempre fica refletido de forma confiável antes de tentarmos.
+      if (ctx) void ctx.resume();
+
+      // Idem pro <audio>: chamamos play() incondicionalmente, sem checar `el.paused`
+      // antes — no iOS o elemento pode continuar reportando paused=false mesmo com o
+      // áudio mudo (a sessão de áudio do sistema foi interrompida por baixo, sem
+      // disparar o evento "pause"). Chamar play() num elemento que já está tocando
+      // de verdade não tem efeito nenhum, então é seguro repetir.
+      const el = activeTab === 'folders' ? localAudioRef.current : radioAudioRef.current;
+      if (el) {
+        el.play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {
+            wantsPlayingRef.current = false;
+            setIsPlaying(false);
+          });
       }
     };
     document.addEventListener('visibilitychange', retomarAudio);
@@ -1541,7 +1557,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v11
+        © {new Date().getFullYear()} Rádio LUNA · v12
       </footer>
     </div>
   );
