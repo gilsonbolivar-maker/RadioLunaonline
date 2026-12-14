@@ -1177,114 +1177,7 @@ export default function App() {
             )}
 
             {/* Tab Content: Radio Stations OR Local Folders Library */}
-            {activeTab === 'radio' ? (
-              <div className="rounded-2xl border border-purple-400/20 bg-[#170b29]/95 p-4 sm:p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-xl font-bold tracking-wide text-white">
-                      Rádio LUNA · Estações Online
-                    </h2>
-                    <p className="text-xs text-purple-200/70">
-                      {filteredStations.length} emissoras disponíveis · Clique para sintonizar
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setOnlyFavoriteRadios((v) => !v)}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        onlyFavoriteRadios
-                          ? 'bg-red-500/20 text-red-300 ring-1 ring-red-400/40'
-                          : 'bg-white/5 text-purple-100/80 hover:bg-white/10'
-                      }`}
-                    >
-                      <Heart className={`h-3.5 w-3.5 ${onlyFavoriteRadios ? 'fill-red-400' : ''}`} />
-                      <span>Favoritas</span>
-                    </button>
-
-                  </div>
-                </div>
-
-                {/* Search Box */}
-                <div className="relative mb-3">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-purple-300/50" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar estação por nome, frequência ou descrição..."
-                    className="min-h-[42px] w-full rounded-xl border border-purple-400/20 bg-[#0f071c] pl-9 pr-3 text-sm text-white placeholder:text-purple-300/45 focus:border-[#f5b800] focus:outline-none"
-                  />
-                </div>
-
-                {/* Stations List */}
-                <div className="hardware-scroll max-h-[430px] space-y-2 overflow-y-auto pr-1">
-                  {filteredStations.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-purple-400/20 py-10 text-center text-sm text-purple-200/70">
-                      Nenhuma estação encontrada para este estilo ou filtro.
-                    </div>
-                  ) : (
-                    filteredStations.map((station) => {
-                      const active = station.id === currentStationId;
-                      const isFav = favoriteStationIds.includes(station.id);
-                      const styleName =
-                        MUSIC_STYLES.find((s) => s.id === station.style)?.shortLabel || station.style;
-
-                      return (
-                        <div
-                          key={station.id}
-                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
-                            active
-                              ? 'border-[#f5b800]/65 bg-[#3b0b5e]/55'
-                              : 'border-purple-400/10 bg-[#0f071c] hover:border-purple-400/30 hover:bg-[#1e0b36]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => void playRadioStation(station)}
-                            className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
-                          >
-                            <div
-                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-mono-lcd text-xs font-bold ${
-                                active
-                                  ? 'bg-[#f5b800] text-[#140724]'
-                                  : 'bg-[#220b3a] text-[#f5b800]'
-                              }`}
-                            >
-                              {station.frequency.replace(' FM', '')}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <p className="truncate text-sm font-semibold text-white">
-                                  {station.name}
-                                </p>
-                              </div>
-                              <p className="truncate text-xs text-purple-200/70">
-                                {styleName} · {station.country} · {station.description}
-                              </p>
-                            </div>
-                          </button>
-
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => toggleFavoriteStation(station.id)}
-                              aria-label={`Favoritar ${station.name}`}
-                              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-purple-200/60 hover:bg-white/5 hover:text-red-400 cursor-pointer"
-                            >
-                              <Heart
-                                className={`h-4 w-4 ${isFav ? 'fill-red-500 text-red-500' : ''}`}
-                              />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            ) : (
+            {activeTab === 'radio' ? null : (
               /* TAB 2: LOCAL FOLDERS & CASSETTE PLAYLIST */
               <div
                 onDragOver={(e) => {
@@ -1476,7 +1369,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v2
+        © {new Date().getFullYear()} Rádio LUNA · v3
       </footer>
     </div>
   );
