@@ -985,6 +985,194 @@ export default function App() {
                 />
               )}
 
+              {/* Lista de músicas da pasta atual — logo abaixo da fita cassete */}
+              {activeTab === 'folders' && (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFiles(true);
+                  }}
+                  onDragLeave={() => setIsDraggingFiles(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFiles(false);
+                    if (e.dataTransfer.files?.length) {
+                      void processIncomingFiles(e.dataTransfer.files);
+                    }
+                  }}
+                  className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
+                    isDraggingFiles
+                      ? 'border-[#f5b800] bg-[#f5b800]/10'
+                      : 'border-purple-400/20 bg-[#170b29]/95'
+                  }`}
+                >
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-xl font-bold tracking-wide text-white">
+                        Músicas nas Pastas
+                      </h2>
+                      <p className="text-xs text-purple-200/70">
+                        {filteredTracks.length} faixas · Selecione uma pasta do dispositivo ou arraste músicas aqui
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenFolderPicker()}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#f5b800] px-3.5 py-2 text-xs font-bold text-[#140724] transition-colors hover:bg-[#ffd000] cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <FolderOpen className="h-4 w-4" />
+                        <span>{isScanningFolder ? 'Lendo pasta...' : 'Selecionar Pasta'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => filesInputRef.current?.click()}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-purple-400/25 bg-white/5 px-3 py-2 text-xs font-medium text-purple-100 transition-colors hover:bg-white/10 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Upload className="h-4 w-4" />
+                        <span>Arquivos</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Folder Filter Selector */}
+                  <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFolder('ALL')}
+                      className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        selectedFolder === 'ALL'
+                          ? 'bg-[#f5b800] text-[#140724] font-bold'
+                          : 'bg-[#0f071c] text-purple-100/85 hover:bg-[#2a0c46] border border-purple-400/15'
+                      }`}
+                    >
+                      Todas as Pastas ({localTracks.length})
+                    </button>
+                    {folderNames.map((folder) => {
+                      const count = localTracks.filter((t) => t.folderName === folder).length;
+                      const active = selectedFolder === folder;
+                      return (
+                        <button
+                          key={folder}
+                          type="button"
+                          onClick={() => setSelectedFolder(folder)}
+                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-[#f5b800] text-[#140724] font-bold'
+                              : 'bg-[#0f071c] text-purple-100/85 hover:bg-[#2a0c46] border border-purple-400/15'
+                          }`}
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" />
+                          <span>
+                            {folder} ({count})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Search Tracks */}
+                  <div className="relative mb-3">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-purple-300/50" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar música, artista ou pasta..."
+                      className="min-h-[42px] w-full rounded-xl border border-purple-400/20 bg-[#0f071c] pl-9 pr-3 text-sm text-white placeholder:text-purple-300/45 focus:border-[#f5b800] focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Track List */}
+                  <div className="hardware-scroll max-h-[390px] space-y-2 overflow-y-auto pr-1">
+                    {filteredTracks.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-purple-400/20 py-10 text-center">
+                        <p className="text-sm text-purple-200/75">
+                          Nenhuma música encontrada neste filtro.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStyle('todos');
+                            setSelectedFolder('ALL');
+                            setSearchQuery('');
+                          }}
+                          className="mt-3 min-h-[40px] rounded-lg bg-[#f5b800]/15 px-4 py-1.5 text-xs font-medium text-[#facc15] hover:bg-[#f5b800]/25 cursor-pointer"
+                        >
+                          Mostrar todas as faixas
+                        </button>
+                      </div>
+                    ) : (
+                      filteredTracks.map((track, idx) => {
+                        const active = track.id === currentTrackId;
+                        const isFav = favoriteTrackIds.includes(track.id);
+                        const styleName =
+                          MUSIC_STYLES.find((s) => s.id === track.style)?.shortLabel || track.style;
+
+                        return (
+                          <div
+                            key={track.id}
+                            className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
+                              active
+                                ? 'border-[#f5b800]/65 bg-[#3b0b5e]/55'
+                                : 'border-purple-400/10 bg-[#0f071c] hover:border-purple-400/30 hover:bg-[#1e0b36]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void playLocalTrack(track)}
+                              className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
+                            >
+                              <div
+                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg font-mono-lcd text-xs font-bold ${
+                                  active
+                                    ? 'bg-[#f5b800] text-[#140724]'
+                                    : 'bg-[#220b3a] text-purple-200/70'
+                                }`}
+                              >
+                                {active && isPlaying ? (
+                                  <Sliders className="h-4 w-4" />
+                                ) : (
+                                  String(idx + 1).padStart(2, '0')
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-white">
+                                  {track.title}
+                                </p>
+                                <p className="truncate text-xs text-purple-200/70">
+                                  {track.artist} · {track.folderName} · {styleName}
+                                </p>
+                              </div>
+                            </button>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {track.duration > 0 && (
+                                <span className="font-mono-lcd text-xs text-purple-200/70">
+                                  {formatTime(track.duration)}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => toggleFavoriteTrack(track.id)}
+                                aria-label={`Favoritar ${track.title}`}
+                                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-purple-200/60 hover:bg-white/5 hover:text-red-400 cursor-pointer"
+                              >
+                                <Heart
+                                  className={`h-4 w-4 ${isFav ? 'fill-red-500 text-red-500' : ''}`}
+                                />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Seek Bar & Status Toggles */}
               <div className="rounded-xl bg-[#0e061b] px-3.5 py-2.5 border border-purple-400/20">
                 <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
@@ -1237,199 +1425,12 @@ export default function App() {
             )}
 
             {/* Tab Content: Radio Stations OR Local Folders Library */}
-            {activeTab === 'radio' ? null : (
-              /* TAB 2: LOCAL FOLDERS & CASSETTE PLAYLIST */
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDraggingFiles(true);
-                }}
-                onDragLeave={() => setIsDraggingFiles(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDraggingFiles(false);
-                  if (e.dataTransfer.files?.length) {
-                    void processIncomingFiles(e.dataTransfer.files);
-                  }
-                }}
-                className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
-                  isDraggingFiles
-                    ? 'border-[#f5b800] bg-[#f5b800]/10'
-                    : 'border-purple-400/20 bg-[#170b29]/95'
-                }`}
-              >
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-xl font-bold tracking-wide text-white">
-                      Músicas nas Pastas
-                    </h2>
-                    <p className="text-xs text-purple-200/70">
-                      {filteredTracks.length} faixas · Selecione uma pasta do dispositivo ou arraste músicas aqui
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleOpenFolderPicker()}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#f5b800] px-3.5 py-2 text-xs font-bold text-[#140724] transition-colors hover:bg-[#ffd000] cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <FolderOpen className="h-4 w-4" />
-                      <span>{isScanningFolder ? 'Lendo pasta...' : 'Selecionar Pasta'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => filesInputRef.current?.click()}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-purple-400/25 bg-white/5 px-3 py-2 text-xs font-medium text-purple-100 transition-colors hover:bg-white/10 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <Upload className="h-4 w-4" />
-                      <span>Arquivos</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Folder Filter Selector */}
-                <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFolder('ALL')}
-                    className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      selectedFolder === 'ALL'
-                        ? 'bg-[#f5b800] text-[#140724] font-bold'
-                        : 'bg-[#0f071c] text-purple-100/85 hover:bg-[#2a0c46] border border-purple-400/15'
-                    }`}
-                  >
-                    Todas as Pastas ({localTracks.length})
-                  </button>
-                  {folderNames.map((folder) => {
-                    const count = localTracks.filter((t) => t.folderName === folder).length;
-                    const active = selectedFolder === folder;
-                    return (
-                      <button
-                        key={folder}
-                        type="button"
-                        onClick={() => setSelectedFolder(folder)}
-                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                          active
-                            ? 'bg-[#f5b800] text-[#140724] font-bold'
-                            : 'bg-[#0f071c] text-purple-100/85 hover:bg-[#2a0c46] border border-purple-400/15'
-                        }`}
-                      >
-                        <FolderOpen className="h-3.5 w-3.5" />
-                        <span>
-                          {folder} ({count})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Search Tracks */}
-                <div className="relative mb-3">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-purple-300/50" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar música, artista ou pasta..."
-                    className="min-h-[42px] w-full rounded-xl border border-purple-400/20 bg-[#0f071c] pl-9 pr-3 text-sm text-white placeholder:text-purple-300/45 focus:border-[#f5b800] focus:outline-none"
-                  />
-                </div>
-
-                {/* Track List */}
-                <div className="hardware-scroll max-h-[390px] space-y-2 overflow-y-auto pr-1">
-                  {filteredTracks.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-purple-400/20 py-10 text-center">
-                      <p className="text-sm text-purple-200/75">
-                        Nenhuma música encontrada neste filtro.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedStyle('todos');
-                          setSelectedFolder('ALL');
-                          setSearchQuery('');
-                        }}
-                        className="mt-3 min-h-[40px] rounded-lg bg-[#f5b800]/15 px-4 py-1.5 text-xs font-medium text-[#facc15] hover:bg-[#f5b800]/25 cursor-pointer"
-                      >
-                        Mostrar todas as faixas
-                      </button>
-                    </div>
-                  ) : (
-                    filteredTracks.map((track, idx) => {
-                      const active = track.id === currentTrackId;
-                      const isFav = favoriteTrackIds.includes(track.id);
-                      const styleName =
-                        MUSIC_STYLES.find((s) => s.id === track.style)?.shortLabel || track.style;
-
-                      return (
-                        <div
-                          key={track.id}
-                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
-                            active
-                              ? 'border-[#f5b800]/65 bg-[#3b0b5e]/55'
-                              : 'border-purple-400/10 bg-[#0f071c] hover:border-purple-400/30 hover:bg-[#1e0b36]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => void playLocalTrack(track)}
-                            className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
-                          >
-                            <div
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg font-mono-lcd text-xs font-bold ${
-                                active
-                                  ? 'bg-[#f5b800] text-[#140724]'
-                                  : 'bg-[#220b3a] text-purple-200/70'
-                              }`}
-                            >
-                              {active && isPlaying ? (
-                                <Sliders className="h-4 w-4" />
-                              ) : (
-                                String(idx + 1).padStart(2, '0')
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold text-white">
-                                {track.title}
-                              </p>
-                              <p className="truncate text-xs text-purple-200/70">
-                                {track.artist} · {track.folderName} · {styleName}
-                              </p>
-                            </div>
-                          </button>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {track.duration > 0 && (
-                              <span className="font-mono-lcd text-xs text-purple-200/70">
-                                {formatTime(track.duration)}
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => toggleFavoriteTrack(track.id)}
-                              aria-label={`Favoritar ${track.title}`}
-                              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-purple-200/60 hover:bg-white/5 hover:text-red-400 cursor-pointer"
-                            >
-                              <Heart
-                                className={`h-4 w-4 ${isFav ? 'fill-red-500 text-red-500' : ''}`}
-                              />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
           </section>
         </div>
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v4
+        © {new Date().getFullYear()} Rádio LUNA · v5
       </footer>
     </div>
   );
