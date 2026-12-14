@@ -1,5 +1,4 @@
 import React from 'react';
-import { FolderOpen } from 'lucide-react';
 
 interface CassetteDeckProps {
   artistName: string;
@@ -8,7 +7,6 @@ interface CassetteDeckProps {
   codec: string;
   isPlaying: boolean;
   progressRatio: number; // 0..1
-  onSelectFolderClick: () => void;
 }
 
 export const CassetteDeck: React.FC<CassetteDeckProps> = ({
@@ -18,7 +16,6 @@ export const CassetteDeck: React.FC<CassetteDeckProps> = ({
   codec,
   isPlaying,
   progressRatio,
-  onSelectFolderClick,
 }) => {
   const clamped = Math.max(0, Math.min(1, progressRatio || 0));
   // Supply (left) and take-up (right) magnetic tape spool radii in SVG units
@@ -28,21 +25,11 @@ export const CassetteDeck: React.FC<CassetteDeckProps> = ({
   return (
     <div className="relative rounded-2xl border border-purple-400/20 bg-[#120722] p-3 sm:p-5 shadow-[inset_0_4px_16px_rgba(0,0,0,0.85)]">
       {/* Top Deck Strip */}
-      <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="shrink-0 text-purple-200/75">Pasta:</span>
-          <span className="truncate font-medium text-[#f5b800]" title={folderName}>
-            {folderName || 'Fita Demo'}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={onSelectFolderClick}
-          className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-[#f5b800]/40 bg-[#f5b800]/15 px-2.5 py-1 text-xs font-medium text-[#fde047] transition-colors hover:bg-[#f5b800]/25 whitespace-nowrap cursor-pointer"
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-          <span>Abrir Pasta</span>
-        </button>
+      <div className="mb-3 flex items-center gap-2 text-xs">
+        <span className="shrink-0 text-purple-200/75">Pasta:</span>
+        <span className="truncate font-medium text-[#f5b800]" title={folderName}>
+          {folderName || 'Fita Demo'}
+        </span>
       </div>
 
       {/* Proportionally Locked C60 Cassette Tape Shell (Container-Query Scaled) */}

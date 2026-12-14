@@ -1038,7 +1038,6 @@ export default function App() {
                   codec={currentTrack?.codec || 'WAV'}
                   isPlaying={isPlaying}
                   progressRatio={progressRatio}
-                  onSelectFolderClick={() => void handleOpenFolderPicker()}
                 />
               )}
 
@@ -1467,7 +1466,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v7
+        © {new Date().getFullYear()} Rádio LUNA · v8
       </footer>
     </div>
   );
