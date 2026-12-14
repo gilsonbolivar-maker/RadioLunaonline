@@ -842,6 +842,20 @@ export default function App() {
           >
             {/* Upper Screen & Mechanical Bay */}
             <div className="space-y-4 p-4 sm:p-5">
+              {/* Banner do PixelNexo Notícias */}
+              <a
+                href="https://noticias.pixelnexo.com.br/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex justify-center overflow-hidden rounded-lg border border-purple-400/20 bg-[#140724] py-1 transition-opacity hover:opacity-90"
+              >
+                <img
+                  src="/assets/banners/pixelnexo-noticias.jpg"
+                  alt="PixelNexo Notícias — atualiza às 07h, 14h e 19h"
+                  className="h-9 w-auto rounded"
+                />
+              </a>
+
               {/* Amber Backlit LCD Display (i-Sound Reference) */}
               <AmberLcdDisplay
                 isPlaying={isPlaying}
@@ -1462,7 +1476,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v1
+        © {new Date().getFullYear()} Rádio LUNA · v2
       </footer>
     </div>
   );
