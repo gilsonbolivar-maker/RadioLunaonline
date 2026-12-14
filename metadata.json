@@ -1,0 +1,6 @@
+{
+  "name": "K7 & Rádio Deck",
+  "description": "Player responsivo de rádio online e músicas em pastas com fita cassete animada, alto-falante acústico e display LCD âmbar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
