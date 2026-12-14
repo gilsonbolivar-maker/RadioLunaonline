@@ -6,7 +6,6 @@ import {
   Palette,
   Pause,
   Play,
-  Plus,
   Radio,
   Repeat,
   Repeat1,
@@ -16,7 +15,6 @@ import {
   SkipForward,
   Sliders,
   Square,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import { AmberLcdDisplay } from './components/AmberLcdDisplay';
@@ -43,7 +41,6 @@ import {
   inferStyleFromText,
 } from './utils/audioUtils';
 
-const STORAGE_CUSTOM_RADIOS = 'k7_radio_custom_stations_v1';
 const STORAGE_FAVORITE_RADIOS = 'k7_radio_favorites_v1';
 const STORAGE_SKIN = 'k7_radio_skin_v1';
 
@@ -64,18 +61,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Radio state
-  const [customStations, setCustomStations] = useState<RadioStation[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_CUSTOM_RADIOS);
-      return raw ? (JSON.parse(raw) as RadioStation[]) : [];
-    } catch {
-      return [];
-    }
-  });
   const [favoriteStationIds, setFavoriteStationIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_FAVORITE_RADIOS);
-      return raw ? (JSON.parse(raw) as string[]) : ['radio-luna-principal', 'radioparadise-main'];
+      return raw ? (JSON.parse(raw) as string[]) : ['radio-luna-principal'];
     } catch {
       return [];
     }
@@ -83,10 +72,6 @@ export default function App() {
   const [onlyFavoriteRadios, setOnlyFavoriteRadios] = useState<boolean>(false);
   const [currentStationId, setCurrentStationId] = useState<string>(RADIO_STATIONS[0].id);
   const [radioStreamError, setRadioStreamError] = useState<string | null>(null);
-  const [showAddRadioForm, setShowAddRadioForm] = useState<boolean>(false);
-  const [newRadioName, setNewRadioName] = useState('');
-  const [newRadioUrl, setNewRadioUrl] = useState('');
-  const [newRadioStyle, setNewRadioStyle] = useState<Exclude<MusicStyleId, 'todos'>>('rock');
 
   // Local folders & tracks state
   const [localTracks, setLocalTracks] = useState<LocalTrack[]>(() => createDemoTapeTracks());
@@ -130,10 +115,7 @@ export default function App() {
   const radioTimerRef = useRef<number | null>(null);
 
   // Combined stations & tracks
-  const allStations = useMemo(
-    () => [...customStations, ...RADIO_STATIONS],
-    [customStations]
-  );
+  const allStations = RADIO_STATIONS;
 
   const currentStation = useMemo(
     () => allStations.find((s) => s.id === currentStationId) || allStations[0] || null,
@@ -201,10 +183,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_SKIN, skin);
   }, [skin]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_CUSTOM_RADIOS, JSON.stringify(customStations));
-  }, [customStations]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_FAVORITE_RADIOS, JSON.stringify(favoriteStationIds));
@@ -676,40 +654,6 @@ export default function App() {
     }
 
     folderInputRef.current?.click();
-  };
-
-  const handleAddCustomRadio = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedUrl = newRadioUrl.trim();
-    const trimmedName = newRadioName.trim();
-    if (!trimmedUrl || !trimmedName) return;
-
-    const newStation: RadioStation = {
-      id: `custom-${Date.now()}`,
-      name: trimmedName,
-      frequency: 'WEB FM',
-      country: 'Personalizada',
-      style: newRadioStyle,
-      bitrate: 'LIVE',
-      codec: 'STREAM',
-      sampleRate: '44100Hz',
-      streamUrl: trimmedUrl,
-      description: 'Estação online adicionada pelo usuário',
-      isCustom: true,
-    };
-
-    setCustomStations((prev) => [newStation, ...prev]);
-    setNewRadioName('');
-    setNewRadioUrl('');
-    setShowAddRadioForm(false);
-    void playRadioStation(newStation);
-  };
-
-  const handleRemoveCustomRadio = (id: string) => {
-    setCustomStations((prev) => prev.filter((s) => s.id !== id));
-    if (currentStationId === id && RADIO_STATIONS[0]) {
-      setCurrentStationId(RADIO_STATIONS[0].id);
-    }
   };
 
   const toggleFavoriteStation = (id: string) => {
@@ -1245,63 +1189,8 @@ export default function App() {
                       <span>Favoritas</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setShowAddRadioForm((v) => !v)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#f5b800] px-3 py-1.5 text-xs font-bold text-[#140724] transition-colors hover:bg-[#ffd000] cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>Adicionar Rádio</span>
-                    </button>
                   </div>
                 </div>
-
-                {/* Add Custom Radio URL Form */}
-                {showAddRadioForm && (
-                  <form
-                    onSubmit={handleAddCustomRadio}
-                    className="mb-4 grid grid-cols-1 gap-2.5 rounded-xl border border-[#f5b800]/30 bg-[#0f071c] p-3.5 sm:grid-cols-3"
-                  >
-                    <input
-                      type="text"
-                      required
-                      placeholder="Nome da rádio (ex: Rádio LUNA Rock)"
-                      value={newRadioName}
-                      onChange={(e) => setNewRadioName(e.target.value)}
-                      className="min-h-[42px] rounded-lg border border-purple-400/20 bg-[#190b2e] px-3 text-sm text-white placeholder:text-purple-300/45 focus:border-[#f5b800] focus:outline-none"
-                    />
-                    <input
-                      type="url"
-                      required
-                      placeholder="URL do stream (https://.../stream)"
-                      value={newRadioUrl}
-                      onChange={(e) => setNewRadioUrl(e.target.value)}
-                      className="min-h-[42px] rounded-lg border border-purple-400/20 bg-[#190b2e] px-3 text-sm text-white placeholder:text-purple-300/45 focus:border-[#f5b800] focus:outline-none"
-                    />
-                    <div className="flex gap-2">
-                      <select
-                        value={newRadioStyle}
-                        onChange={(e) =>
-                          setNewRadioStyle(e.target.value as Exclude<MusicStyleId, 'todos'>)
-                        }
-                        aria-label="Estilo musical da rádio"
-                        className="min-h-[42px] flex-1 rounded-lg border border-purple-400/20 bg-[#190b2e] px-2.5 text-sm text-white focus:border-[#f5b800] focus:outline-none"
-                      >
-                        {MUSIC_STYLES.filter((s) => s.id !== 'todos').map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.shortLabel}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="submit"
-                        className="min-h-[42px] rounded-lg bg-[#f5b800] px-4 text-xs font-bold text-[#140724] hover:bg-[#ffd000] cursor-pointer shrink-0"
-                      >
-                        Salvar
-                      </button>
-                    </div>
-                  </form>
-                )}
 
                 {/* Search Box */}
                 <div className="relative mb-3">
@@ -1374,16 +1263,6 @@ export default function App() {
                                 className={`h-4 w-4 ${isFav ? 'fill-red-500 text-red-500' : ''}`}
                               />
                             </button>
-                            {station.isCustom && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveCustomRadio(station.id)}
-                                aria-label={`Remover ${station.name}`}
-                                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-purple-200/60 hover:bg-white/5 hover:text-red-400 cursor-pointer"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            )}
                           </div>
                         </div>
                       );
