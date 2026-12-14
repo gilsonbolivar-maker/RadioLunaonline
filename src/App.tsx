@@ -594,6 +594,63 @@ export default function App() {
     void playLocalTrack(list[nextIdx]);
   }, [currentTrackId, filteredTracks, localTracks, playLocalTrack, repeatMode, shuffleEnabled]);
 
+  // Mantém a música tocando quando o app vai pra segundo plano (troca de app/aba, tela
+  // bloqueada). Sem isso, o navegador suspende o AudioContext usado pelo equalizador e
+  // o áudio para de tocar silenciosamente.
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    const titulo =
+      (activeTab === 'radio' ? currentStation?.name : currentTrack?.title) || 'Rádio LUNA';
+    const artista =
+      (activeTab === 'radio' ? currentStation?.description : currentTrack?.artist) ||
+      'Rádio LUNA';
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: titulo,
+      artist: artista,
+      album: 'Rádio LUNA',
+    });
+    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    navigator.mediaSession.setActionHandler('play', () => void handleTogglePlayPause());
+    navigator.mediaSession.setActionHandler('pause', () => void handleTogglePlayPause());
+    navigator.mediaSession.setActionHandler('stop', () => handleStop());
+    navigator.mediaSession.setActionHandler(
+      'previoustrack',
+      activeTab === 'folders' ? () => handlePrevious() : null
+    );
+    navigator.mediaSession.setActionHandler(
+      'nexttrack',
+      activeTab === 'folders' || activeTab === 'radio' ? () => handleNext() : null
+    );
+  }, [
+    activeTab,
+    currentStation,
+    currentTrack,
+    isPlaying,
+    handleTogglePlayPause,
+    handleStop,
+    handleNext,
+    handlePrevious,
+  ]);
+
+  // Retoma o AudioContext de verdade assim que o app volta a ficar visível/em foco —
+  // alguns navegadores (principalmente no celular) suspendem ele sozinhos em segundo plano.
+  useEffect(() => {
+    const retomarAudio = () => {
+      const ctx = audioCtxRef.current;
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+    };
+    document.addEventListener('visibilitychange', retomarAudio);
+    window.addEventListener('focus', retomarAudio);
+    window.addEventListener('pageshow', retomarAudio);
+    return () => {
+      document.removeEventListener('visibilitychange', retomarAudio);
+      window.removeEventListener('focus', retomarAudio);
+      window.removeEventListener('pageshow', retomarAudio);
+    };
+  }, []);
+
   // Switching tabs pauses the inactive mode cleanly
   const handleSwitchTab = (nextTab: PlayerTab) => {
     if (nextTab === activeTab) return;
@@ -1410,7 +1467,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v6
+        © {new Date().getFullYear()} Rádio LUNA · v7
       </footer>
     </div>
   );
