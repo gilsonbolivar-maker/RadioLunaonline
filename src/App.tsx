@@ -48,6 +48,29 @@ const STORAGE_SKIN = 'k7_radio_skin_v1';
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const SPEED_OPTIONS = [1, 1.1, 1.25] as const;
 
+// Diagnóstico temporário (investigação: Pasta para em segundo plano no iPad, Rádio não).
+// Manda cada evento relevante do áudio pro servidor, que grava em /opt/luna-player/debug.log,
+// pra dar pra ver o que realmente aconteceu depois (não dá pra abrir o console do Safari
+// remotamente no iPad sem um Mac). Best-effort: nunca deve quebrar a reprodução.
+function logDiagnostico(evento: string, dados: Record<string, unknown> = {}) {
+  try {
+    const corpo = JSON.stringify({
+      evento,
+      em: new Date().toISOString(),
+      visibilidade: typeof document !== 'undefined' ? document.visibilityState : null,
+      ...dados,
+    });
+    void fetch('/api/debug-log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: corpo,
+      keepalive: true,
+    });
+  } catch {
+    // diagnóstico nunca pode quebrar a reprodução
+  }
+}
+
 export default function App() {
   // Primary mode & skin
   const [activeTab, setActiveTab] = useState<PlayerTab>('folders');
@@ -273,14 +296,23 @@ export default function App() {
       // sinal mais direto que visibilitychange pra esse caso específico. Quando ele
       // volta a rodar e o ouvinte ainda quer tocar, manda o <audio> tocar de novo.
       novoCtx.addEventListener('statechange', () => {
+        logDiagnostico('ctx_statechange', {
+          estadoCtx: novoCtx.state,
+          querTocar: wantsPlayingRef.current,
+          aba: activeTabRef.current,
+        });
         if (novoCtx.state === 'running' && wantsPlayingRef.current) {
           const el = activeTabRef.current === 'folders' ? localAudioRef.current : radioAudioRef.current;
           if (el) {
             el.play()
               .then(() => setIsPlaying(true))
-              .catch(() => {
+              .catch((err) => {
                 wantsPlayingRef.current = false;
                 setIsPlaying(false);
+                logDiagnostico('ctx_statechange_play_falhou', {
+                  aba: activeTabRef.current,
+                  erro: String(err),
+                });
               });
           }
         }
@@ -700,6 +732,14 @@ export default function App() {
   // tocar de novo o elemento <audio> que o sistema pausou.
   useEffect(() => {
     const retomarAudio = () => {
+      const elAtual = activeTab === 'folders' ? localAudioRef.current : radioAudioRef.current;
+      logDiagnostico('visibilidade_mudou', {
+        aba: activeTab,
+        querTocar: wantsPlayingRef.current,
+        pausadoNoElemento: elAtual?.paused,
+        currentTime: elAtual?.currentTime,
+        estadoCtx: audioCtxRef.current?.state,
+      });
       if (document.visibilityState !== 'visible' || !wantsPlayingRef.current) return;
 
       const ctx = audioCtxRef.current;
@@ -714,13 +754,17 @@ export default function App() {
       // áudio mudo (a sessão de áudio do sistema foi interrompida por baixo, sem
       // disparar o evento "pause"). Chamar play() num elemento que já está tocando
       // de verdade não tem efeito nenhum, então é seguro repetir.
-      const el = activeTab === 'folders' ? localAudioRef.current : radioAudioRef.current;
+      const el = elAtual;
       if (el) {
         el.play()
-          .then(() => setIsPlaying(true))
-          .catch(() => {
+          .then(() => {
+            setIsPlaying(true);
+            logDiagnostico('retomada_ok', { aba: activeTab });
+          })
+          .catch((err) => {
             wantsPlayingRef.current = false;
             setIsPlaying(false);
+            logDiagnostico('retomada_falhou', { aba: activeTab, erro: String(err) });
           });
       }
     };
@@ -926,11 +970,42 @@ export default function App() {
             );
           }
         }}
-        onPlaying={() => setIsPlaying(true)}
+        onPlaying={() => {
+          setIsPlaying(true);
+          logDiagnostico('local_playing', { querTocar: wantsPlayingRef.current });
+        }}
         onPause={() => {
           if (activeTab === 'folders') setIsPlaying(false);
+          logDiagnostico('local_pause', {
+            querTocar: wantsPlayingRef.current,
+            currentTime: localAudioRef.current?.currentTime,
+            readyState: localAudioRef.current?.readyState,
+            networkState: localAudioRef.current?.networkState,
+          });
         }}
         onWaiting={() => setIsBuffering(true)}
+        onStalled={() =>
+          logDiagnostico('local_stalled', {
+            currentTime: localAudioRef.current?.currentTime,
+            readyState: localAudioRef.current?.readyState,
+            networkState: localAudioRef.current?.networkState,
+          })
+        }
+        onSuspend={() =>
+          logDiagnostico('local_suspend', {
+            currentTime: localAudioRef.current?.currentTime,
+            readyState: localAudioRef.current?.readyState,
+            networkState: localAudioRef.current?.networkState,
+          })
+        }
+        onAbort={() => logDiagnostico('local_abort')}
+        onError={(e) =>
+          logDiagnostico('local_error', {
+            querTocar: wantsPlayingRef.current,
+            codigoErro: e.currentTarget.error?.code,
+            mensagemErro: e.currentTarget.error?.message,
+          })
+        }
         onEnded={handleTrackEnded}
         preload="metadata"
       />
@@ -942,9 +1017,12 @@ export default function App() {
         onPlaying={() => {
           setIsBuffering(false);
           setIsPlaying(true);
-          setRadioStreamError(null);
+          logDiagnostico('radio_playing');
         }}
         onWaiting={() => setIsBuffering(true)}
+        onPause={() =>
+          logDiagnostico('radio_pause', { querTocar: wantsPlayingRef.current })
+        }
         onError={() => {
           wantsPlayingRef.current = false;
           setIsBuffering(false);
@@ -952,6 +1030,7 @@ export default function App() {
           setRadioStreamError(
             'Stream indisponível ou bloqueado pelo servidor da emissora. Tente outra rádio.'
           );
+          logDiagnostico('radio_error');
         }}
         preload="none"
       />
@@ -1557,7 +1636,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v14
+        © {new Date().getFullYear()} Rádio LUNA · v15
       </footer>
     </div>
   );
