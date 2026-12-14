@@ -39,6 +39,7 @@ import {
   formatTime,
   getCodecFromFilename,
   inferStyleFromText,
+  parseFilenameMetadata,
 } from './utils/audioUtils';
 
 const STORAGE_FAVORITE_RADIOS = 'k7_radio_favorites_v1';
@@ -187,6 +188,65 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_FAVORITE_RADIOS, JSON.stringify(favoriteStationIds));
   }, [favoriteStationIds]);
+
+  // Carrega o acervo compartilhado da rádio (pastas no servidor) assim que o app abre,
+  // pra ficar disponível pro ouvinte escolher, igual acontecia no player anterior.
+  useEffect(() => {
+    let cancelado = false;
+
+    async function carregarAcervoCompartilhado() {
+      try {
+        const respPastas = await fetch('/api/biblioteca');
+        if (!respPastas.ok) return;
+        const dadosPastas: { pastas: { pasta: string; qtd: number }[] } = await respPastas.json();
+        const pastasComMusica = dadosPastas.pastas.filter((p) => p.qtd > 0);
+        if (pastasComMusica.length === 0) return;
+
+        const faixas: LocalTrack[] = [];
+        for (const { pasta } of pastasComMusica) {
+          const respMusicas = await fetch(`/api/biblioteca/${encodeURIComponent(pasta)}`);
+          if (!respMusicas.ok) continue;
+          const dadosMusicas: { musicas: string[] } = await respMusicas.json();
+          for (const arquivo of dadosMusicas.musicas) {
+            const { artist, title } = parseFilenameMetadata(arquivo, pasta);
+            const inferredStyle = inferStyleFromText(`${pasta} ${artist} ${title}`);
+            faixas.push({
+              id: `acervo-${pasta}-${arquivo}`,
+              title,
+              artist,
+              album: pasta,
+              folderPath: pasta,
+              folderName: pasta,
+              style: inferredStyle,
+              duration: 0,
+              fileUrl: `/som/${encodeURIComponent(pasta)}/${encodeURIComponent(arquivo)}`,
+              fileName: arquivo,
+              fileSize: 0,
+              sampleRate: '44100Hz',
+              bitrate: '192Kbit',
+              codec: getCodecFromFilename(arquivo),
+              isDemo: false,
+            });
+          }
+        }
+
+        if (!cancelado && faixas.length > 0) {
+          setLocalTracks((prev) => {
+            const semDemoNemAcervo = prev.filter((t) => !t.isDemo && !t.id.startsWith('acervo-'));
+            return [...faixas, ...semDemoNemAcervo];
+          });
+          setSelectedFolder('ALL');
+        }
+      } catch {
+        // Sem conexão com o acervo compartilhado agora — mantém a demo/local como estava.
+      }
+    }
+
+    void carregarAcervoCompartilhado();
+    return () => {
+      cancelado = true;
+    };
+  }, []);
 
   // Initialize shared Web Audio Graph (5-band EQ + Bass + Virtualizer + Analyser) for both local & radio audio
   const ensureAudioGraph = useCallback((target: 'local' | 'radio' = 'local') => {
@@ -1369,7 +1429,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-[11px] text-purple-200/40">
-        © {new Date().getFullYear()} Rádio LUNA · v3
+        © {new Date().getFullYear()} Rádio LUNA · v4
       </footer>
     </div>
   );
