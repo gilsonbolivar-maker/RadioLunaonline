@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
+  Download,
   FolderOpen,
   Heart,
+  Loader2,
   Music,
   Palette,
   Pause,
@@ -48,6 +51,10 @@ const STORAGE_SKIN = 'k7_radio_skin_v1';
 const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000];
 const SPEED_OPTIONS = [1, 1.1, 1.25] as const;
 const MAX_BLOBS_EM_CACHE = 6;
+// Cache persistente (Cache API) pra ouvir as músicas das Pastas offline — diferente do
+// cache em memória (MAX_BLOBS_EM_CACHE), este sobrevive a recarregar a página/fechar o
+// app. Só entra aqui quando o ouvinte baixa uma pasta de propósito (não automaticamente).
+const CACHE_AUDIO_OFFLINE = 'luna-pastas-audio-v1';
 
 // O iPadOS também pode se identificar como Mac no modo desktop.
 const isIPad = /iPad/.test(navigator.userAgent) ||
@@ -187,7 +194,20 @@ export default function App() {
     const existente = cache.get(track.id);
     if (existente) return existente;
 
-    const resposta = await fetch(track.fileUrl);
+    // Se a pasta foi baixada pra ouvir offline, a faixa já está no Cache API — usa ela
+    // em vez de ir pra rede (funciona mesmo sem internet).
+    let resposta: Response | undefined;
+    if ('caches' in window) {
+      try {
+        const cacheOffline = await caches.open(CACHE_AUDIO_OFFLINE);
+        resposta = await cacheOffline.match(track.fileUrl);
+      } catch {
+        // segue pra buscar da rede
+      }
+    }
+    if (!resposta) {
+      resposta = await fetch(track.fileUrl);
+    }
     if (!resposta.ok) throw new Error(`Falha ao baixar a faixa (${resposta.status})`);
     const blob = await resposta.blob();
     const url = URL.createObjectURL(blob);
@@ -203,6 +223,76 @@ export default function App() {
     cache.set(track.id, url);
     return url;
   }, [currentTrackId]);
+
+  // Download de pastas inteiras pra ouvir offline (Cache API, ver CACHE_AUDIO_OFFLINE).
+  const [pastasBaixadas, setPastasBaixadas] = useState<Set<string>>(new Set());
+  const [progressoPastas, setProgressoPastas] = useState<
+    Record<string, { atual: number; total: number }>
+  >({});
+
+  const verificarPastasBaixadas = useCallback(async (tracks: LocalTrack[]) => {
+    if (!('caches' in window)) return;
+    try {
+      const cache = await caches.open(CACHE_AUDIO_OFFLINE);
+      const porPasta = new Map<string, LocalTrack[]>();
+      for (const t of tracks) {
+        if (t.isDemo) continue;
+        const lista = porPasta.get(t.folderName) ?? [];
+        lista.push(t);
+        porPasta.set(t.folderName, lista);
+      }
+      const completas = new Set<string>();
+      for (const [pasta, faixas] of porPasta) {
+        let todasPresentes = true;
+        for (const faixa of faixas) {
+          if (!(await cache.match(faixa.fileUrl))) {
+            todasPresentes = false;
+            break;
+          }
+        }
+        if (todasPresentes && faixas.length > 0) completas.add(pasta);
+      }
+      setPastasBaixadas(completas);
+    } catch {
+      // sem suporte a Cache API ou erro ao abrir — ignora, botão de baixar continua
+      // disponível e só não mostra o selo de "já baixada"
+    }
+  }, []);
+
+  const baixarPasta = useCallback(
+    async (folder: string) => {
+      if (!('caches' in window)) return;
+      const faixas = localTracks.filter((t) => t.folderName === folder && !t.isDemo);
+      if (faixas.length === 0) return;
+
+      setProgressoPastas((prev) => ({ ...prev, [folder]: { atual: 0, total: faixas.length } }));
+      try {
+        const cache = await caches.open(CACHE_AUDIO_OFFLINE);
+        let atual = 0;
+        for (const faixa of faixas) {
+          if (!(await cache.match(faixa.fileUrl))) {
+            const resposta = await fetch(faixa.fileUrl);
+            if (resposta.ok) {
+              await cache.put(faixa.fileUrl, resposta);
+            }
+          }
+          atual += 1;
+          setProgressoPastas((prev) => ({ ...prev, [folder]: { atual, total: faixas.length } }));
+        }
+        setPastasBaixadas((prev) => new Set(prev).add(folder));
+      } finally {
+        setProgressoPastas((prev) => {
+          const { [folder]: _omitido, ...resto } = prev;
+          return resto;
+        });
+      }
+    },
+    [localTracks]
+  );
+
+  useEffect(() => {
+    void verificarPastasBaixadas(localTracks);
+  }, [localTracks, verificarPastasBaixadas]);
 
   // Combined stations & tracks
   const allStations = RADIO_STATIONS;
@@ -1369,24 +1459,57 @@ export default function App() {
                       Todas as Pastas ({localTracks.length})
                     </button>
                     {folderNames.map((folder) => {
-                      const count = localTracks.filter((t) => t.folderName === folder).length;
+                      const faixasDaPasta = localTracks.filter((t) => t.folderName === folder);
+                      const count = faixasDaPasta.length;
                       const active = selectedFolder === folder;
+                      const temFaixaReal = faixasDaPasta.some((t) => !t.isDemo);
+                      const progresso = progressoPastas[folder];
+                      const baixada = pastasBaixadas.has(folder);
                       return (
-                        <button
-                          key={folder}
-                          type="button"
-                          onClick={() => setSelectedFolder(folder)}
-                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                            active
-                              ? 'bg-[#f5b800] text-[#140724] font-bold'
-                              : 'bg-[#0f071c] text-purple-100/85 hover:bg-[#2a0c46] border border-purple-400/15'
-                          }`}
-                        >
-                          <FolderOpen className="h-3.5 w-3.5" />
-                          <span>
-                            {folder} ({count})
-                          </span>
-                        </button>
+                        <div key={folder} className="inline-flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFolder(folder)}
+                            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                              active
+                                ? 'bg-[#f5b800] text-[#140724] font-bold'
+                                : 'bg-[#0f071c] text-purple-100/85 hover:bg-[#2a0c46] border border-purple-400/15'
+                            }`}
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            <span>
+                              {folder} ({count})
+                            </span>
+                          </button>
+                          {temFaixaReal && (
+                            <button
+                              type="button"
+                              onClick={() => void baixarPasta(folder)}
+                              disabled={!!progresso || baixada}
+                              title={
+                                baixada
+                                  ? 'Pasta baixada para ouvir offline'
+                                  : progresso
+                                    ? `Baixando ${progresso.atual}/${progresso.total}`
+                                    : 'Baixar pasta para ouvir offline'
+                              }
+                              aria-label={`Baixar pasta ${folder} para ouvir offline`}
+                              className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg transition-colors ${
+                                baixada
+                                  ? 'bg-emerald-500/15 text-emerald-400'
+                                  : 'bg-[#0f071c] text-purple-200/70 hover:bg-[#2a0c46] hover:text-white border border-purple-400/15'
+                              } ${progresso ? 'cursor-wait' : baixada ? 'cursor-default' : 'cursor-pointer'}`}
+                            >
+                              {baixada ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : progresso ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1749,7 +1872,7 @@ export default function App() {
       </main>
 
       <footer className="pb-4 pt-1 text-center text-sm text-purple-100/90">
-        © {new Date().getFullYear()} Rádio LUNA · <strong className="text-amber-300">v23</strong>
+        © {new Date().getFullYear()} Rádio LUNA · <strong className="text-amber-300">v24</strong>
       </footer>
     </div>
   );
